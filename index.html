@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>30초 두더지 잡기 챌린지</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Jua', 'Noto Sans KR', sans-serif;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+            background: radial-gradient(circle at center, #1e1b4b 0%, #0f172a 100%);
+            overflow-x: hidden;
+        }
+
+        /* Custom Hammer Cursor */
+        .hammer-cursor {
+            cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 24 24' fill='none' stroke='%23fbbf24' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='m15 5 4 4'/><path d='M13 7 9 3 5 7l4 4'/><path d='m8 12-5 5a2.12 2.12 0 0 0 3 3l5-5'/></svg>") 16 16, auto;
+        }
+
+        .hammer-active {
+            transform: rotate(-35deg) scale(0.88);
+            transition: transform 0.04s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        /* Hole & Mole Masking System */
+        .mole-hole {
+            position: relative;
+            overflow: hidden;
+            box-shadow: inset 0 12px 18px rgba(0, 0, 0, 0.8), 0 8px 15px rgba(0, 0, 0, 0.5);
+            border: 4px solid #3d220f;
+            background: radial-gradient(circle, #2e1809 30%, #170b03 90%);
+        }
+
+        /* Fancy Meadow Grass Border Ring around hole */
+        .hole-grass-ring {
+            box-shadow: 0 0 15px rgba(34, 197, 94, 0.3), inset 0 0 8px rgba(0, 0, 0, 0.6);
+        }
+
+        .mole {
+            transition: transform 0.14s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform: translateY(115%);
+            will-change: transform;
+            z-index: 10;
+        }
+
+        .mole.up {
+            transform: translateY(10%);
+        }
+
+        .mole.hit {
+            transform: translateY(115%) scale(0.75);
+            transition: transform 0.1s ease-in;
+        }
+
+        /* Dirt / Grass Front Mound overlay so mole emerges behind it */
+        .mound-overlay {
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            width: 100%;
+            height: 38%;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        /* Spark particle animation */
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-45px) scale(1.3); }
+        }
+
+        .hit-text {
+            animation: floatUp 0.55s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+            position: fixed;
+            pointer-events: none;
+            font-weight: 900;
+            z-index: 70;
+            text-shadow: 0 3px 6px rgba(0,0,0,0.8);
+        }
+
+        /* Pulse glow effect for golden moles */
+        .glow-golden {
+            filter: drop-shadow(0 0 18px #facc15);
+        }
+
+        /* Dynamic Shockwaves */
+        @keyframes goldenShockwave {
+            0% { transform: translate(-50%, -50%) scale(0.2); opacity: 1; border-width: 8px; }
+            100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; border-width: 1px; }
+        }
+
+        .golden-impact-ring {
+            position: fixed;
+            width: 110px;
+            height: 110px;
+            border: 6px solid #facc15;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 60;
+            box-shadow: 0 0 35px #facc15, inset 0 0 20px #fef08a;
+            animation: goldenShockwave 0.5s ease-out forwards;
+        }
+
+        @keyframes bombShockwave {
+            0% { transform: translate(-50%, -50%) scale(0.2); opacity: 1; background: rgba(239, 68, 68, 0.6); border-width: 10px; }
+            100% { transform: translate(-50%, -50%) scale(3); opacity: 0; background: transparent; border-width: 1px; }
+        }
+
+        .bomb-impact-ring {
+            position: fixed;
+            width: 130px;
+            height: 130px;
+            border: 6px solid #ef4444;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 60;
+            box-shadow: 0 0 45px #ef4444, 0 0 15px #f97316;
+            animation: bombShockwave 0.45s ease-out forwards;
+        }
+
+        /* Screen Shake */
+        @keyframes screenShake {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            20% { transform: translate(-10px, 8px) rotate(-1.5deg); }
+            40% { transform: translate(10px, -8px) rotate(1.5deg); }
+            60% { transform: translate(-8px, -5px) rotate(-1deg); }
+            80% { transform: translate(8px, 5px) rotate(1deg); }
+        }
+
+        .shake-effect {
+            animation: screenShake 0.4s ease-in-out;
+        }
+
+        /* Golden Screen Flash */
+        @keyframes goldenFlash {
+            0% { box-shadow: inset 0 0 90px rgba(250, 204, 21, 0.7); }
+            100% { box-shadow: inset 0 0 0px rgba(250, 204, 21, 0); }
+        }
+
+        .golden-flash {
+            animation: goldenFlash 0.45s ease-out;
+        }
+
+        /* Board Glow Background Animation */
+        @keyframes neonGlow {
+            0%, 100% { box-shadow: 0 0 25px rgba(16, 185, 129, 0.3), inset 0 0 15px rgba(16, 185, 129, 0.2); }
+            50% { box-shadow: 0 0 40px rgba(16, 185, 129, 0.6), inset 0 0 25px rgba(16, 185, 129, 0.4); }
+        }
+
+        .fancy-board {
+            animation: neonGlow 4s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="text-white min-h-screen flex flex-col items-center justify-between p-3 sm:p-5 hammer-cursor select-none">
+
+    <!-- Particle Overlay Canvas -->
+    <canvas id="particleCanvas" class="fixed inset-0 pointer-events-none z-50"></canvas>
+
+    <!-- Main Game Container -->
+    <div class="w-full max-w-xl mx-auto flex flex-col items-center">
+        
+        <!-- Fancy Arcade Header -->
+        <header class="text-center my-2 sm:my-3">
+            <h1 class="text-4xl sm:text-5xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 drop-shadow-[0_4px_12px_rgba(245,158,11,0.5)] flex items-center justify-center gap-2">
+                <span class="animate-bounce">🔨</span> 30초 두더지 잡기 <span class="animate-bounce">🐹</span>
+            </h1>
+            <p class="text-emerald-300 text-xs sm:text-sm font-bold mt-1 bg-slate-900/60 px-4 py-1 rounded-full border border-emerald-500/30 backdrop-blur-md inline-block shadow-md">
+                ⚡ 0.8초 내에 잡으세요! 놓치거나 잘못 클릭 시 <span class="text-rose-400 font-extrabold">-1점</span>!
+            </p>
+        </header>
+
+        <!-- Dynamic Scoreboard Dashboard -->
+        <div class="w-full bg-slate-900/90 border-2 border-emerald-500/50 rounded-3xl p-3.5 my-2 shadow-2xl backdrop-blur-md grid grid-cols-3 gap-2 text-center">
+            <!-- Timer Card -->
+            <div class="bg-gradient-to-b from-slate-800 to-slate-950 p-2.5 sm:p-3 rounded-2xl border border-rose-500/30 flex flex-col items-center justify-center shadow-inner">
+                <span class="text-[11px] sm:text-xs text-rose-300 font-bold uppercase tracking-wider flex items-center gap-1">⏱️ 남은 시간</span>
+                <span id="timerText" class="text-2xl sm:text-3xl font-black text-rose-400 mt-0.5 drop-shadow-[0_0_8px_rgba(244,63,94,0.6)]">30.0s</span>
+            </div>
+
+            <!-- Score Card -->
+            <div class="bg-gradient-to-b from-slate-800 to-slate-950 p-2.5 sm:p-3 rounded-2xl border border-amber-500/30 flex flex-col items-center justify-center shadow-inner">
+                <span class="text-[11px] sm:text-xs text-amber-300 font-bold uppercase tracking-wider flex items-center gap-1">⭐ 현재 점수</span>
+                <span id="scoreText" class="text-2xl sm:text-3xl font-black text-amber-400 mt-0.5 drop-shadow-[0_0_8px_rgba(251,191,36,0.6)]">0점</span>
+            </div>
+
+            <!-- High Score Card -->
+            <div class="bg-gradient-to-b from-slate-800 to-slate-950 p-2.5 sm:p-3 rounded-2xl border border-emerald-500/30 flex flex-col items-center justify-center shadow-inner">
+                <span class="text-[11px] sm:text-xs text-emerald-300 font-bold uppercase tracking-wider flex items-center gap-1">🏆 최고 기록</span>
+                <span id="highScoreText" class="text-2xl sm:text-3xl font-black text-emerald-400 mt-0.5 drop-shadow-[0_0_8px_rgba(52,211,153,0.6)]">0점</span>
+            </div>
+        </div>
+
+        <!-- Glowing Progress Timer Bar -->
+        <div class="w-full bg-slate-900/90 h-3.5 rounded-full overflow-hidden my-1.5 border border-slate-700/80 p-0.5 shadow-inner">
+            <div id="progressBar" class="bg-gradient-to-r from-amber-400 via-rose-500 to-purple-600 h-full w-full rounded-full transition-all duration-100 ease-linear shadow-[0_0_12px_rgba(244,63,94,0.8)]"></div>
+        </div>
+
+        <!-- Fancy Grass Meadow Game Field Grid (3x3) -->
+        <div class="w-full grid grid-cols-3 gap-3 sm:gap-4 my-2 bg-emerald-950/80 p-4 sm:p-5 rounded-3xl border-4 border-emerald-600 fancy-board shadow-2xl relative overflow-hidden">
+            <!-- Decorative Grass Background Lines -->
+            <div class="absolute inset-0 bg-[radial-gradient(#15803d_1px,transparent_1px)] [background-size:16px_16px] opacity-25 pointer-events-none"></div>
+
+            <!-- 9 Dynamic Mole Holes -->
+            <template id="holeTemplate">
+                <div class="mole-hole hole-grass-ring aspect-square rounded-full flex items-end justify-center relative cursor-pointer group">
+                    <!-- Mole Graphic Container -->
+                    <div class="mole w-4/5 h-4/5 relative pointer-events-auto">
+                        <div class="mole-content w-full h-full flex items-center justify-center"></div>
+                    </div>
+                    <!-- Front Grass Mound Overlay (Mole emerges behind this overlay) -->
+                    <svg class="mound-overlay" viewBox="0 0 100 40" preserveAspectRatio="none">
+                        <!-- Dirt Base -->
+                        <path d="M 0,40 Q 50,5 100,40 Z" fill="#452209" />
+                        <!-- Grass Blades Overlay -->
+                        <path d="M 5,38 L 12,18 L 18,38 L 26,12 L 32,38 L 40,15 L 48,38 L 56,10 L 64,38 L 72,16 L 80,38 L 88,14 L 95,38 Z" fill="#15803d" />
+                        <path d="M 8,38 L 14,22 L 20,38 L 28,16 L 34,38 L 42,19 L 50,38 L 58,15 L 66,38 L 74,20 L 82,38 L 90,18 L 93,38 Z" fill="#22c55e" opacity="0.8" />
+                    </svg>
+                </div>
+            </template>
+
+            <!-- JS will populate 9 holes from template -->
+            <div id="gridContainer" class="col-span-3 grid grid-cols-3 gap-3 sm:gap-4 relative z-10"></div>
+        </div>
+
+        <!-- Controls -->
+        <div class="w-full flex justify-center gap-4 mt-2">
+            <button id="startBtn" class="bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 font-black text-xl sm:text-2xl py-3.5 px-10 rounded-2xl shadow-[0_6px_20px_rgba(245,158,11,0.5)] transform active:scale-95 transition-all duration-150 flex items-center gap-2 border-b-4 border-amber-700 tracking-wider">
+                <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                게임 시작하기
+            </button>
+        </div>
+    </div>
+
+    <!-- Game Over Modal -->
+    <div id="gameOverModal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-md flex items-center justify-center z-50 hidden p-4">
+        <div class="bg-slate-900 border-2 border-amber-500/60 p-6 sm:p-8 rounded-3xl max-w-md w-full text-center shadow-[0_0_50px_rgba(245,158,11,0.3)] transform scale-90 opacity-0 transition-all duration-300 id-modal-content">
+            <div class="text-6xl mb-2 animate-bounce">🏆</div>
+            <h2 class="text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-rose-400 to-amber-400 tracking-wider mb-1">GAME OVER!</h2>
+            <p class="text-slate-400 text-sm mb-6">30초 제한시간이 끝났습니다!</p>
+            
+            <div class="bg-slate-800/90 rounded-2xl p-4 mb-6 border border-slate-700/80 space-y-3 shadow-inner">
+                <div class="flex justify-between items-center text-lg">
+                    <span class="text-slate-400 font-bold">최종 획득 점수</span>
+                    <span id="finalScore" class="text-3xl font-black text-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.6)]">0점</span>
+                </div>
+                <div class="flex justify-between items-center text-sm pt-2.5 border-t border-slate-700/80">
+                    <span class="text-slate-400">역대 최고 기록</span>
+                    <span id="modalHighScore" class="font-bold text-emerald-400 text-base">0점</span>
+                </div>
+                <div class="flex justify-between items-center text-sm pt-2 border-t border-slate-700/80">
+                    <span class="text-slate-400">획득 칭호</span>
+                    <span id="rankBadge" class="font-extrabold text-purple-400 text-base px-3 py-0.5 rounded-full bg-purple-950/60 border border-purple-500/40">두더지 사냥꾼</span>
+                </div>
+            </div>
+
+            <button id="restartBtn" class="w-full bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 font-black text-xl py-4 rounded-2xl shadow-[0_6px_20px_rgba(16,185,129,0.4)] transform active:scale-95 transition-all border-b-4 border-emerald-700">
+                다시 도전하기 🔄
+            </button>
+        </div>
+    </div>
+
+    <!-- Audio Synthesizer & Game Logic Script -->
+    <script>
+        class SoundEffects {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            }
+
+            playHitSound() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(380, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(90, this.ctx.currentTime + 0.14);
+                
+                gain.gain.setValueAtTime(0.6, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.14);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.14);
+            }
+
+            playBonusHitSound() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523.25, this.ctx.currentTime); // C5
+                osc.frequency.setValueAtTime(659.25, this.ctx.currentTime + 0.08); // E5
+                osc.frequency.setValueAtTime(783.99, this.ctx.currentTime + 0.16); // G5
+
+                gain.gain.setValueAtTime(0.5, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.3);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.3);
+            }
+
+            playBombSound() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(130, this.ctx.currentTime);
+                osc.frequency.linearRampToValueAtTime(35, this.ctx.currentTime + 0.28);
+
+                gain.gain.setValueAtTime(0.7, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.28);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.28);
+            }
+
+            playMissSound() {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(220, this.ctx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(80, this.ctx.currentTime + 0.12);
+
+                gain.gain.setValueAtTime(0.35, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.12);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start();
+                osc.stop(this.ctx.currentTime + 0.12);
+            }
+
+            playGameOverFanfare() {
+                if (!this.ctx) return;
+                const notes = [440, 554.37, 659.25, 880];
+                notes.forEach((freq, index) => {
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime + index * 0.12);
+
+                    gain.gain.setValueAtTime(0.2, this.ctx.currentTime + index * 0.12);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + index * 0.12 + 0.3);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+
+                    osc.start(this.ctx.currentTime + index * 0.12);
+                    osc.stop(this.ctx.currentTime + index * 0.12 + 0.3);
+                });
+            }
+        }
+
+        const sounds = new SoundEffects();
+
+        // High-Quality SVG Mole Templates
+        const MOLE_TYPES = {
+            NORMAL: {
+                id: 'NORMAL',
+                points: 1,
+                popupDuration: 800, // 0.8초간 출현
+                svg: `
+                    <svg class="w-full h-full drop-shadow-2xl pointer-events-none" viewBox="0 0 100 100">
+                        <!-- Head -->
+                        <ellipse cx="50" cy="55" rx="38" ry="35" fill="#8B4513"/>
+                        <!-- Snout -->
+                        <ellipse cx="50" cy="62" rx="18" ry="12" fill="#D2B48C"/>
+                        <!-- Nose -->
+                        <ellipse cx="50" cy="56" rx="7" ry="5" fill="#FFC0CB"/>
+                        <!-- Eyes -->
+                        <circle cx="36" cy="45" r="5" fill="#000"/>
+                        <circle cx="64" cy="45" r="5" fill="#000"/>
+                        <circle cx="38" cy="43" r="1.5" fill="#FFF"/>
+                        <circle cx="66" cy="43" r="1.5" fill="#FFF"/>
+                        <!-- Cheeks -->
+                        <circle cx="28" cy="55" r="5" fill="#FF6B6B" opacity="0.6"/>
+                        <circle cx="72" cy="55" r="5" fill="#FF6B6B" opacity="0.6"/>
+                    </svg>
+                `
+            },
+            GOLDEN: {
+                id: 'GOLDEN',
+                points: 3,
+                popupDuration: 600, // 황금 두더지는 0.6초간 출현
+                svg: `
+                    <svg class="w-full h-full drop-shadow-2xl pointer-events-none" viewBox="0 0 100 100">
+                        <ellipse cx="50" cy="55" rx="38" ry="35" fill="#F59E0B"/>
+                        <!-- Crown -->
+                        <path d="M35 25 L42 35 L50 20 L58 35 L65 25 L62 42 L38 42 Z" fill="#FACC15" stroke="#B45309" stroke-width="2"/>
+                        <ellipse cx="50" cy="62" rx="18" ry="12" fill="#FEF08A"/>
+                        <ellipse cx="50" cy="56" rx="7" ry="5" fill="#F43F5E"/>
+                        <circle cx="36" cy="45" r="5" fill="#000"/>
+                        <circle cx="64" cy="45" r="5" fill="#000"/>
+                        <circle cx="38" cy="43" r="1.5" fill="#FFF"/>
+                        <circle cx="66" cy="43" r="1.5" fill="#FFF"/>
+                        <polygon points="20,30 23,35 28,35 24,39 26,44 20,41 14,44 16,39 12,35 17,35" fill="#FEF08A"/>
+                    </svg>
+                `
+            },
+            BOMB: {
+                id: 'BOMB',
+                points: -2,
+                popupDuration: 700, // 폭탄 두더지 0.7초간 출현
+                svg: `
+                    <svg class="w-full h-full drop-shadow-2xl pointer-events-none" viewBox="0 0 100 100">
+                        <ellipse cx="50" cy="55" rx="38" ry="35" fill="#374151"/>
+                        <ellipse cx="50" cy="62" rx="18" ry="12" fill="#6B7280"/>
+                        <ellipse cx="50" cy="56" rx="7" ry="5" fill="#1F2937"/>
+                        <!-- Angry Eyebrows -->
+                        <path d="M30 40 L44 48" stroke="#EF4444" stroke-width="4" stroke-linecap="round"/>
+                        <path d="M70 40 L56 48" stroke="#EF4444" stroke-width="4" stroke-linecap="round"/>
+                        <circle cx="37" cy="50" r="3" fill="#000"/>
+                        <circle cx="63" cy="50" r="3" fill="#000"/>
+                        <!-- Wick -->
+                        <path d="M50 20 Q55 10 65 12" stroke="#B45309" stroke-width="3" fill="none"/>
+                        <circle cx="65" cy="12" r="4" fill="#EF4444"/>
+                    </svg>
+                `
+            }
+        };
+
+        const GAME_TIME = 30; // 30 seconds
+        let score = 0;
+        let highScore = localStorage.getItem('whack_mole_highscore') || 0;
+        let timeLeft = GAME_TIME;
+        let isPlaying = false;
+        let lastHoleIndex = -1;
+        let gameTimer = null;
+        let moleTimeout = null;
+
+        // Build 9 holes dynamically from template
+        const gridContainer = document.getElementById('gridContainer');
+        const holeTemplate = document.getElementById('holeTemplate');
+
+        for (let i = 0; i < 9; i++) {
+            const clone = holeTemplate.content.cloneNode(true);
+            const holeEl = clone.querySelector('.mole-hole');
+            holeEl.dataset.index = i;
+            gridContainer.appendChild(clone);
+        }
+
+        // Cache DOM
+        const moleHoles = document.querySelectorAll('.mole-hole');
+        const moles = document.querySelectorAll('.mole');
+        const scoreText = document.getElementById('scoreText');
+        const highScoreText = document.getElementById('highScoreText');
+        const timerText = document.getElementById('timerText');
+        const progressBar = document.getElementById('progressBar');
+        const startBtn = document.getElementById('startBtn');
+        const gameOverModal = document.getElementById('gameOverModal');
+        const finalScoreText = document.getElementById('finalScore');
+        const modalHighScoreText = document.getElementById('modalHighScore');
+        const rankBadge = document.getElementById('rankBadge');
+        const restartBtn = document.getElementById('restartBtn');
+
+        // Initial setup
+        highScoreText.textContent = `${highScore}점`;
+
+        // Pre-fill holes visually
+        moles.forEach(mole => {
+            const content = mole.querySelector('.mole-content');
+            content.innerHTML = MOLE_TYPES.NORMAL.svg;
+        });
+
+        function getRandomHole() {
+            const index = Math.floor(Math.random() * moles.length);
+            if (index === lastHoleIndex) {
+                return getRandomHole();
+            }
+            lastHoleIndex = index;
+            return index;
+        }
+
+        function getRandomMoleType() {
+            const rand = Math.random();
+            if (rand < 0.78) return MOLE_TYPES.NORMAL;
+            if (rand < 0.90) return MOLE_TYPES.GOLDEN;
+            return MOLE_TYPES.BOMB;
+        }
+
+        function popUpMole() {
+            if (!isPlaying) return;
+
+            const holeIndex = getRandomHole();
+            const holeEl = moleHoles[holeIndex];
+            const moleEl = holeEl.querySelector('.mole');
+            const contentEl = moleEl.querySelector('.mole-content');
+            const moleType = getRandomMoleType();
+
+            // Set state metadata
+            moleEl.dataset.typePoints = moleType.points;
+            moleEl.dataset.typeId = moleType.id;
+            moleEl.dataset.hit = "false";
+            contentEl.innerHTML = moleType.svg;
+            
+            if (moleType === MOLE_TYPES.GOLDEN) {
+                moleEl.classList.add('glow-golden');
+            } else {
+                moleEl.classList.remove('glow-golden');
+            }
+
+            moleEl.classList.remove('hit');
+            moleEl.classList.add('up');
+
+            // Timeout: Mole stays up for set duration (0.8s for normal)
+            moleTimeout = setTimeout(() => {
+                const wasHit = moleEl.dataset.hit === "true";
+                moleEl.classList.remove('up', 'glow-golden');
+
+                // NEW RULE: If normal/golden mole escaped without being hit -> -1 point penalty!
+                if (!wasHit && isPlaying) {
+                    if (moleType.id === 'NORMAL' || moleType.id === 'GOLDEN') {
+                        score -= 1;
+                        if (score < 0) score = 0;
+                        scoreText.textContent = `${score}점`;
+
+                        sounds.playMissSound();
+
+                        // Get hole center position for escape floating text
+                        const rect = holeEl.getBoundingClientRect();
+                        showFloatingTextAt(rect.left + rect.width / 2, rect.top + rect.height / 3, '💨 놓침! -1', 'text-rose-400 text-2xl font-black');
+                    }
+                }
+
+                if (isPlaying) {
+                    setTimeout(popUpMole, Math.random() * 150 + 100);
+                }
+            }, moleType.popupDuration);
+        }
+
+        function handleHoleClick(e, holeElement) {
+            if (!isPlaying) return;
+
+            sounds.init();
+            const mole = holeElement.querySelector('.mole');
+            const x = e.clientX || window.innerWidth / 2;
+            const y = e.clientY || window.innerHeight / 2;
+
+            if (mole && mole.classList.contains('up') && mole.dataset.hit !== "true") {
+                // Successful Hit!
+                mole.dataset.hit = "true";
+                const points = parseInt(mole.dataset.typePoints, 10);
+                score += points;
+                if (score < 0) score = 0;
+                scoreText.textContent = `${score}점`;
+
+                if (points === 3) {
+                    sounds.playBonusHitSound();
+                    showFloatingTextAt(x, y, '✨ +3 황금 대박! ✨', 'text-amber-300 text-3xl font-black drop-shadow-[0_0_10px_rgba(250,204,21,0.8)]');
+                    triggerGoldenImpact(x, y);
+                } else if (points < 0) {
+                    sounds.playBombSound();
+                    showFloatingTextAt(x, y, '💥 -2 폭탄 폭발! 💥', 'text-rose-500 text-3xl font-black drop-shadow-[0_0_10px_rgba(239,68,68,0.8)]');
+                    triggerBombImpact(x, y);
+                } else {
+                    sounds.playHitSound();
+                    showFloatingTextAt(x, y, '+1', 'text-emerald-400 text-3xl font-black');
+                    createHitParticles(x, y, '#10b981');
+                }
+
+                mole.classList.remove('up', 'glow-golden');
+                mole.classList.add('hit');
+
+                clearTimeout(moleTimeout);
+                setTimeout(() => {
+                    if (isPlaying) popUpMole();
+                }, 140);
+            } else {
+                // Missed Click (empty hole click) -> -1 point penalty
+                sounds.playMissSound();
+                score -= 1;
+                if (score < 0) score = 0;
+                scoreText.textContent = `${score}점`;
+
+                showFloatingTextAt(x, y, '-1 헛스윙!', 'text-slate-400 text-2xl font-extrabold');
+                createHitParticles(x, y, '#94a3b8');
+            }
+        }
+
+        function triggerGoldenImpact(x, y) {
+            const ring = document.createElement('div');
+            ring.className = 'golden-impact-ring';
+            ring.style.left = `${x}px`;
+            ring.style.top = `${y}px`;
+            document.body.appendChild(ring);
+            setTimeout(() => ring.remove(), 500);
+
+            document.body.classList.add('golden-flash');
+            setTimeout(() => document.body.classList.remove('golden-flash'), 450);
+
+            const goldenColors = ['#facc15', '#f59e0b', '#fef08a', '#ffffff'];
+            for (let i = 0; i < 35; i++) {
+                const color = goldenColors[Math.floor(Math.random() * goldenColors.length)];
+                particles.push(new Particle(x, y, color, 1.6));
+            }
+        }
+
+        function triggerBombImpact(x, y) {
+            const ring = document.createElement('div');
+            ring.className = 'bomb-impact-ring';
+            ring.style.left = `${x}px`;
+            ring.style.top = `${y}px`;
+            document.body.appendChild(ring);
+            setTimeout(() => ring.remove(), 450);
+
+            const gameContainer = document.querySelector('.max-w-xl');
+            if (gameContainer) {
+                gameContainer.classList.add('shake-effect');
+                setTimeout(() => gameContainer.classList.remove('shake-effect'), 400);
+            }
+
+            const bombColors = ['#ef4444', '#f97316', '#dc2626', '#374151', '#111827'];
+            for (let i = 0; i < 40; i++) {
+                const color = bombColors[Math.floor(Math.random() * bombColors.length)];
+                particles.push(new Particle(x, y, color, 2.0));
+            }
+        }
+
+        // Attach event listeners to mole holes
+        moleHoles.forEach(hole => {
+            hole.addEventListener('mousedown', (e) => handleHoleClick(e, hole));
+            hole.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                const clickEvent = new MouseEvent('mousedown', {
+                    clientX: touch.clientX,
+                    clientY: touch.clientY,
+                    bubbles: true
+                });
+                handleHoleClick(clickEvent, hole);
+            });
+        });
+
+        function showFloatingTextAt(x, y, text, colorClass) {
+            const el = document.createElement('div');
+            el.className = `hit-text ${colorClass}`;
+            el.textContent = text;
+            
+            el.style.left = `${x - 25}px`;
+            el.style.top = `${y - 25}px`;
+
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 550);
+        }
+
+        const canvas = document.getElementById('particleCanvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        class Particle {
+            constructor(x, y, color, speedScale = 1) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.radius = Math.random() * 4.5 + 2;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = (Math.random() * 6 + 2) * speedScale;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+                this.alpha = 1;
+                this.decay = Math.random() * 0.02 + 0.015;
+                this.gravity = 0.15;
+            }
+
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += this.gravity;
+                this.alpha -= this.decay;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, this.alpha);
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function createHitParticles(x, y, color = '#f59e0b') {
+            for (let i = 0; i < 12; i++) {
+                particles.push(new Particle(x, y, color, 0.8));
+            }
+        }
+
+        function triggerGameOverConfetti() {
+            const colors = ['#f59e0b', '#10b981', '#ef4444', '#3b82f6', '#ec4899', '#8b5cf6', '#facc15'];
+            for (let i = 0; i < 160; i++) {
+                const x = Math.random() * canvas.width;
+                const y = Math.random() * (canvas.height * 0.5) + canvas.height * 0.2;
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                particles.push(new Particle(x, y, color, 2.2));
+            }
+        }
+
+        function animateParticles() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            particles.forEach((p, index) => {
+                p.update();
+                p.draw();
+                if (p.alpha <= 0) {
+                    particles.splice(index, 1);
+                }
+            });
+            requestAnimationFrame(animateParticles);
+        }
+        animateParticles();
+
+        function startGame() {
+            sounds.init();
+            score = 0;
+            timeLeft = GAME_TIME;
+            isPlaying = true;
+
+            scoreText.textContent = '0점';
+            timerText.textContent = '30.0s';
+            progressBar.style.width = '100%';
+            
+            startBtn.classList.add('hidden');
+            gameOverModal.classList.add('hidden');
+            
+            popUpMole();
+
+            const startTime = Date.now();
+            gameTimer = setInterval(() => {
+                const elapsed = (Date.now() - startTime) / 1000;
+                timeLeft = Math.max(0, GAME_TIME - elapsed);
+                
+                timerText.textContent = `${timeLeft.toFixed(1)}s`;
+                progressBar.style.width = `${(timeLeft / GAME_TIME) * 100}%`;
+
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 100);
+        }
+
+        function endGame() {
+            isPlaying = false;
+            clearInterval(gameTimer);
+            clearTimeout(moleTimeout);
+
+            moles.forEach(mole => mole.classList.remove('up', 'glow-golden'));
+
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('whack_mole_highscore', highScore);
+                highScoreText.textContent = `${highScore}점`;
+            }
+
+            let title = '두더지 초보 🐣';
+            if (score >= 35) title = '신급 순발력 ⚡';
+            else if (score >= 25) title = '두더지 마스터 👑';
+            else if (score >= 15) title = '숙련된 사냥꾼 🎯';
+            else if (score >= 8) title = '두더지 퇴치사 🔨';
+
+            finalScoreText.textContent = `${score}점`;
+            modalHighScoreText.textContent = `${highScore}점`;
+            rankBadge.textContent = title;
+
+            triggerGameOverConfetti();
+            sounds.playGameOverFanfare();
+
+            gameOverModal.classList.remove('hidden');
+            setTimeout(() => {
+                const modalContent = gameOverModal.querySelector('.id-modal-content');
+                modalContent.classList.remove('scale-90', 'opacity-0');
+                modalContent.classList.add('scale-100', 'opacity-100');
+            }, 50);
+
+            startBtn.classList.remove('hidden');
+            startBtn.textContent = '다시 게임하기 🔄';
+        }
+
+        startBtn.addEventListener('click', startGame);
+        restartBtn.addEventListener('click', startGame);
+
+        window.addEventListener('mousedown', () => {
+            document.body.classList.add('hammer-active');
+        });
+        window.addEventListener('mouseup', () => {
+            document.body.classList.remove('hammer-active');
+        });
+    </script>
+</body>
+</html>
